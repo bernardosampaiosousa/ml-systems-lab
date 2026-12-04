@@ -25,7 +25,7 @@ Requires Python 3.10 or newer. In a new virtual environment, install the CPU bui
 python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,serve]"
 ```
 
 Train and save a run:
