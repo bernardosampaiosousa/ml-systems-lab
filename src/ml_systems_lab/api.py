@@ -42,8 +42,7 @@ def create_app(run_dir: Path | None = None) -> FastAPI:
             assets / "index.html",
             headers={
                 "Content-Security-Policy": (
-                    "default-src 'self'; object-src 'none'; "
-                    "frame-ancestors 'none'; base-uri 'none'"
+                    "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
                 ),
                 "X-Content-Type-Options": "nosniff",
             },
