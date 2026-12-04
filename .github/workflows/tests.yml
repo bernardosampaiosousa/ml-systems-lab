@@ -23,3 +23,43 @@ jobs:
         run: ruff check .
       - name: Check formatting
         run: ruff format --check .
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t ml-systems-lab .
+      - run: docker run -d --name ml-demo -p 127.0.0.1:8000:8000 ml-systems-lab
+      - name: Verify trained inference service
+        run: |
+          python - <<'PY'
+          import json
+          import time
+          from urllib.request import Request, urlopen
+
+          base = "http://localhost:8000"
+          for _ in range(30):
+              try:
+                  with urlopen(base + "/health", timeout=2) as response:
+                      assert json.load(response)["status"] == "ok"
+                  break
+              except OSError:
+                  time.sleep(1)
+          else:
+              raise SystemExit("Inference service not ready")
+
+          body = json.dumps({"pixels": [0] * 64, "top_k": 3}).encode()
+          req = Request(base + "/predict", data=body,
+                        headers={"Content-Type": "application/json"})
+          with urlopen(req, timeout=5) as response:
+              result = json.load(response)
+          assert 0 <= result["predicted_digit"] <= 9
+          assert len(result["top_predictions"]) == 3
+          for path in ("/", "/assets/app.js", "/assets/style.css"):
+              with urlopen(base + path, timeout=5) as response:
+                  assert response.status == 200
+          PY
+      - if: always()
+        run: docker logs ml-demo || true
+      - if: always()
+        run: docker rm -f ml-demo || true
