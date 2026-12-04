@@ -25,7 +25,7 @@ Requires Python 3.10 or newer. In a new virtual environment, install the CPU bui
 python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,serve]"
 ```
 
 Train and save a run:
@@ -58,6 +58,28 @@ ml-lab infer --run-dir runs/digits-mlp --features-file my_digit.json --top-k 3
 ```
 
 The source dataset is packaged with scikit-learn, so no API key, dataset download or cloud account is needed.
+
+## Serve a trained model
+
+After training a checkpoint as above, install the optional HTTP service:
+
+```bash
+python -m pip install -e ".[serve]"
+ML_RUN_DIR=runs/digits-mlp uvicorn ml_systems_lab.api:create_app --factory
+```
+
+On PowerShell, set `$env:ML_RUN_DIR = "runs/digits-mlp"` before running uvicorn. Open http://localhost:8000 for an interactive 8x8 drawing grid, or http://localhost:8000/docs for the API reference. The service loads the checkpoint once at startup and never trains on a request.
+
+`POST /predict` accepts a JSON object containing `pixels` (64 numbers between 0 and 16) and optional `top_k` (1–10). The response contains the predicted digit and ranked model probabilities. The probabilities are not calibrated confidence guarantees. Hand-drawn inputs can differ from the dataset, so the baseline test accuracy does not describe drawing-grid accuracy.
+
+To build a self-contained local demo:
+
+```bash
+docker build -t ml-systems-lab .
+docker run --rm -p 127.0.0.1:8000:8000 ml-systems-lab
+```
+
+The image trains a fresh checkpoint during build using seed 42; measured metrics can vary with dependency versions. This is a local demonstration, without authentication or production request limits. For tests install `.[dev,serve]`.
 
 ## Reproducibility and data leakage
 
