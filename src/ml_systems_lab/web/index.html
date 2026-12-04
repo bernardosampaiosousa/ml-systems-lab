@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ML Systems Lab | Digit inference</title>
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header><strong>ML Systems Lab</strong><a href="/docs">API reference</a></header>
+    <h1>Handwritten digit inference</h1>
+    <p>Draw a digit on the 8 × 8 grid. The API uses a trained PyTorch model to classify it.</p>
+    <div class="layout">
+      <section>
+        <h2>Input pixels</h2>
+        <div id="grid" aria-label="Drawing grid"></div>
+        <div class="actions">
+          <button id="clear" type="button">Clear</button>
+          <button id="predict" type="button">Predict</button>
+        </div>
+        <p class="hint">Click cells or drag to draw. Click an active cell to erase it.</p>
+      </section>
+      <section>
+        <h2>Prediction</h2>
+        <div id="digit">—</div>
+        <p id="status" role="status" aria-live="polite">Draw a digit to begin.</p>
+        <ol id="scores"></ol>
+        <p class="hint">Model probabilities are not calibrated confidence guarantees. Hand-drawn digits may differ from the training data.</p>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
