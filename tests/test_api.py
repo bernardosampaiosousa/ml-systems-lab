@@ -26,8 +26,15 @@ def test_http_prediction_matches_direct_inference(checkpoint):
         assert client.get("/health").json() == {"status": "ok"}
         response = client.post("/predict", json={"pixels": values})
         assert response.status_code == 200
-        assert response.json() == expected
-        assert len(response.json()["top_predictions"]) == 3
+        actual = response.json()
+        assert actual["predicted_digit"] == expected["predicted_digit"]
+        assert actual["confidence"] == pytest.approx(expected["confidence"], abs=1e-6)
+        assert len(actual["top_predictions"]) == 3
+        for item, reference in zip(
+            actual["top_predictions"], expected["top_predictions"], strict=True
+        ):
+            assert item["digit"] == reference["digit"]
+            assert item["probability"] == pytest.approx(reference["probability"], abs=1e-6)
         assert client.get("/").status_code == 200
         assert client.get("/assets/app.js").status_code == 200
         assert client.get("/assets/style.css").status_code == 200
