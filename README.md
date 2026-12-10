@@ -17,6 +17,20 @@ This is a CPU-first project, not a claim that a toy digit classifier is producti
 
 For a real run with seed 42, the test accuracy was **97.78%** and the macro F1 was **0.9771**. The training setup, measured batch timings and numerical checks are recorded in [the baseline report](reports/baseline.md).
 
+## Model comparison
+
+Run a fixed four-model experiment on the CPU:
+
+```bash
+ml-lab compare --seed 42 --epochs 30 --iterations 100 --output runs/comparison.json
+```
+
+The comparison includes logistic regression, a 100-tree random forest, an RBF SVM and the existing PyTorch MLP. All use the same stratified train/validation/test split and training-only scaling. The three classical models use fixed settings and the training partition only; the MLP also uses validation data for checkpoint selection. Test scores are descriptive, not used to tune the experiment.
+
+The JSON report includes accuracy, macro precision, recall and F1, fit-pipeline duration, warmed-up median/p95 latency and throughput for batches of 1 and 64, and environment versions. Timings use one CPU thread for the controlled numerical libraries and preprocessed inputs. The MLP fit-pipeline time includes validation, checkpoint writing and initial evaluation; it is not directly equivalent to estimator.fit time. Inference includes class prediction but not HTTP or preprocessing. No process-RSS comparison is claimed because the models run in one process.
+
+GitHub Actions runs the experiment and uploads the measured JSON artifact. The report is never overwritten automatically. These are small-dataset CPU measurements, not production capacity or evidence of general model superiority.
+
 ## Quick start
 
 Requires Python 3.10 or newer. In a new virtual environment, install the CPU build of PyTorch and then the project:
