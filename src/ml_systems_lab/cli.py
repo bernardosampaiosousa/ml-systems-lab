@@ -6,6 +6,7 @@ from pathlib import Path
 
 from .artifacts import load_run
 from .benchmark import BenchmarkConfig, run_benchmark
+from .comparison import compare_models, write_comparison
 from .inference import example_features, predict, read_feature_file
 from .numerics import check_numerics
 from .training import TrainingConfig, evaluate_saved_run, train
@@ -40,6 +41,12 @@ def make_parser() -> argparse.ArgumentParser:
     bench.add_argument("--batch-sizes", type=int, nargs="+", default=[1, 16, 64, 256])
     bench.add_argument("--warmup", type=int, default=10)
     bench.add_argument("--iterations", type=int, default=100)
+
+    comparison = sub.add_parser("compare", help="Compare four fixed classifiers on CPU")
+    comparison.add_argument("--seed", type=int, default=42)
+    comparison.add_argument("--epochs", type=int, default=30)
+    comparison.add_argument("--iterations", type=int, default=100)
+    comparison.add_argument("--output", type=Path, default=Path("runs/comparison.json"))
 
     sub.add_parser("numerics", help="Stress-test cross-entropy and check gradients")
 
@@ -93,6 +100,19 @@ def main(argv: list[str] | None = None) -> int:
                     f"{item['p95_ms']:>8.3f}  {item['throughput_samples_s']:>10.0f}  "
                     f"{item['process_rss_mib']:>8.1f}"
                 )
+        elif args.command == "compare":
+            if args.output.exists():
+                raise FileExistsError(f"Report already exists: {args.output}")
+            report = compare_models(args.seed, args.epochs, args.iterations)
+            write_comparison(args.output, report)
+            print("model                 accuracy  macro F1  p95 ms (batch 1)")
+            for row in report["models"]:
+                print(
+                    f"{row['model']:<22} {row['accuracy']:>8.2%}  "
+                    f"{row['macro_f1']:>8.4f}  {row['inference'][0]['p95_ms']:>16.3f}"
+                )
+            print(f"Report: {args.output}")
+
         elif args.command == "numerics":
             print(json.dumps(check_numerics(), indent=2))
         return 0

@@ -23,6 +23,12 @@ jobs:
         run: ruff check .
       - name: Check formatting
         run: ruff format --check .
+      - name: Compare fixed models
+        run: ml-lab compare --output runs/ci-comparison.json --seed 42 --epochs 30 --iterations 100
+      - uses: actions/upload-artifact@v4
+        with:
+          name: model-comparison
+          path: runs/ci-comparison.json
 
   docker-smoke:
     runs-on: ubuntu-latest
