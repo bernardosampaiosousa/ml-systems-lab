@@ -13,6 +13,7 @@ dependencies = [
     "scikit-learn>=1.4,<2",
     "torch>=2.5,<3",
     "psutil>=5.9,<8",
+    "threadpoolctl>=3,<4",
 ]
 
 [project.optional-dependencies]
