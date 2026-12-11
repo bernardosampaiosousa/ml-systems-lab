@@ -15,20 +15,48 @@ jobs:
           cache: pip
       - name: Install CPU PyTorch
         run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - name: Install project
-        run: python -m pip install -e ".[dev,serve]"
+      - name: Build and install the wheel
+        run: |
+          python -m pip wheel --no-deps --wheel-dir dist .
+          wheel=$(echo dist/*.whl)
+          python -m pip install "${wheel}[dev,serve]"
+      - name: Verify installed package outside the checkout
+        run: |
+          workdir=$(mktemp -d)
+          cd "$workdir"
+          unset PYTHONPATH
+          python - <<'PY'
+          from importlib.resources import files
+          for name in ("index.html", "app.js", "style.css"):
+              assert files("ml_systems_lab").joinpath("web", name).is_file()
+          PY
+          ml-lab train --output-dir smoke --epochs 1
+          ml-lab evaluate --run-dir smoke
+          ml-lab infer --run-dir smoke --sample-index 12
       - name: Test
         run: python -m pytest
       - name: Lint
         run: ruff check .
       - name: Check formatting
         run: ruff format --check .
+      - name: Record experiment environment and checkpoint
+        run: |
+          ml-lab train --output-dir runs/ci-training --seed 42 --epochs 30
+          python -m pip freeze > runs/ci-training/requirements-resolved.txt
       - name: Compare fixed models
         run: ml-lab compare --output runs/ci-comparison.json --seed 42 --epochs 30 --iterations 100
       - uses: actions/upload-artifact@v4
         with:
           name: model-comparison
           path: runs/ci-comparison.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: training-provenance
+          path: |
+            runs/ci-training/model.pt
+            runs/ci-training/metadata.json
+            runs/ci-training/requirements-resolved.txt
+          if-no-files-found: error
 
   docker-smoke:
     runs-on: ubuntu-latest

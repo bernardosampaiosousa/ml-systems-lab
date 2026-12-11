@@ -101,7 +101,7 @@ The split is stratified and fixed by `--seed`. The `StandardScaler` is **fitted 
 
 Training uses a fixed PyTorch `DataLoader` shuffle generator and deterministic CPU operations. We select the model on validation loss, then calculate test metrics **once, after model selection**. This prevents the test set from becoming an informal tuning signal.
 
-The saved `metadata.json` records the seed, model settings, data-split sizes, training history, preprocessing statistics and library versions. Inference reads those saved statistics rather than fitting a new scaler.
+The saved `metadata.json` also records the exact split indices, a SHA-256 fingerprint of the raw dataset, a checksum of the weights, Python/platform information and exact versions of the main numerical dependencies. Evaluation checks the dataset and uses the saved test indices instead of regenerating the split. Inference verifies the checkpoint checksum and uses the saved scaler. Older metadata without these fields still loads and evaluates using the seed-based split; it has no integrity or dataset identity check. Hashes detect accidental changes, not malicious replacement of both files.
 
 Two independent CPU runs with the same seed and dependency versions should produce the same training history. Results can differ on other hardware or newer library versions; this project does not promise bitwise reproducibility on every accelerator.
 
@@ -134,7 +134,7 @@ ruff check .
 ruff format --check .
 ```
 
-The GitHub Actions workflow installs the CPU-only PyTorch wheel, runs the tests and checks formatting/lint rules on pull requests.
+The GitHub Actions workflow installs CPU-only PyTorch, builds and installs the project wheel, exercises the CLI and packaged web assets outside the checkout, then runs tests and lint. It uploads a training checkpoint, metadata and the exact resolved package list alongside the comparison report. CI records the checkout SHA via `GITHUB_SHA`; locally, set `ML_SOURCE_REVISION` to label your source revision (the value is not independently verified). The resolved list documents one environment rather than a universal lockfile; reinstall the CPU Torch build from its index and use matching Python/platform versions for reproduction.
 
 ## Project layout
 
@@ -157,7 +157,6 @@ The implementation is intentionally straightforward. No configuration framework,
 
 ## Next experiments
 
-- Compare the MLP with a linear classifier and see whether the extra capacity helps.
 - Measure how model size, batch size and CPU thread count affect throughput.
 - Export the network for an alternate inference runtime and compare numerical differences.
 
