@@ -19,6 +19,7 @@ from threadpoolctl import threadpool_limits
 from .artifacts import load_run
 from .data import load_digit_splits
 from .model import logits_for
+from .provenance import data_provenance, experiment_environment
 from .training import TrainingConfig, train
 
 
@@ -109,7 +110,9 @@ def compare_models(seed: int = 42, epochs: int = 30, iterations: int = 100) -> d
         "warmup": 10,
         "iterations": iterations,
         "cpu_threads": 1,
+        "data_provenance": data_provenance(split),
         "environment": {
+            **experiment_environment(),
             "python": platform.python_version(),
             "machine": platform.machine(),
             "numpy": np.__version__,

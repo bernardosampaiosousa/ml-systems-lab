@@ -16,6 +16,7 @@ from torch.utils.data import DataLoader, TensorDataset
 from .artifacts import LoadedRun, load_run, save_run
 from .data import DigitSplits, load_digit_splits, load_raw_digits, scale_input
 from .model import build_model, logits_for
+from .provenance import data_provenance, experiment_environment, saved_test_indices
 
 
 @dataclass(frozen=True)
@@ -140,6 +141,8 @@ def train(config: TrainingConfig) -> dict[str, Any]:
             "mean": split.mean.tolist(),
             "scale": split.scale.tolist(),
         },
+        "data_provenance": data_provenance(split),
+        "environment": experiment_environment(),
         "versions": {
             "torch": torch.__version__,
             "numpy": np.__version__,
@@ -152,11 +155,12 @@ def train(config: TrainingConfig) -> dict[str, Any]:
 
 def evaluate_saved_run(folder: Path) -> dict[str, Any]:
     loaded: LoadedRun = load_run(folder)
-    # Recreating the split by seed is possible because digits ships with scikit-learn.
-    split = load_digit_splits(int(loaded.metadata["seed"]))
-    raw, _ = load_raw_digits()
-    # Evaluation must use the saved scaler, even if somebody changes the
-    # preprocessing code after this checkpoint was trained.
-    test_x = scale_input(raw[split.test_ids], loaded.mean, loaded.scale)
+    raw, labels = load_raw_digits()
+    if "data_provenance" in loaded.metadata:
+        test_ids = saved_test_indices(loaded.metadata, raw, labels)
+    else:
+        # Older checkpoints recorded only a seed; keep their original evaluation path.
+        test_ids = load_digit_splits(int(loaded.metadata["seed"])).test_ids
+    test_x = scale_input(raw[test_ids], loaded.mean, loaded.scale)
     scores = logits_for(loaded.model, torch.from_numpy(test_x))
-    return classification_metrics(scores, split.test_y)
+    return classification_metrics(scores, labels[test_ids])
