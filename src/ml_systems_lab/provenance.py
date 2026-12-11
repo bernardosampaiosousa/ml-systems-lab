@@ -73,6 +73,14 @@ def experiment_environment() -> dict:
         "source_revision": os.getenv("ML_SOURCE_REVISION") or os.getenv("GITHUB_SHA") or None,
         "dependencies": {
             name: version(name)
-            for name in ("numpy", "scipy", "scikit-learn", "torch", "psutil", "threadpoolctl", "joblib")
+            for name in (
+                "numpy",
+                "scipy",
+                "scikit-learn",
+                "torch",
+                "psutil",
+                "threadpoolctl",
+                "joblib",
+            )
         },
     }
