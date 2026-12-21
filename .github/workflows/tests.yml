@@ -69,6 +69,8 @@ jobs:
           python - <<'PY'
           import json
           import time
+          from concurrent.futures import ThreadPoolExecutor
+          from urllib.error import HTTPError
           from urllib.request import Request, urlopen
 
           base = "http://localhost:8000"
@@ -89,10 +91,53 @@ jobs:
               result = json.load(response)
           assert 0 <= result["predicted_digit"] <= 9
           assert len(result["top_predictions"]) == 3
+          def predict_sample(index):
+              pixels = [(index + i) % 17 for i in range(64)]
+              req = Request(base + "/predict", data=json.dumps({"pixels": pixels}).encode(),
+                            headers={"Content-Type": "application/json"})
+              with urlopen(req, timeout=5) as response:
+                  result = json.load(response)
+              assert 0 <= result["predicted_digit"] <= 9
+              return result["predicted_digit"]
+
+          with ThreadPoolExecutor(max_workers=4) as pool:
+              digits = list(pool.map(predict_sample, range(40)))
+
+          invalid = Request(base + "/predict", data=b'{"pixels":[]}',
+                            headers={"Content-Type": "application/json"})
+          try:
+              urlopen(invalid, timeout=5)
+          except HTTPError as error:
+              assert error.code == 422
+          else:
+              raise AssertionError("Expected invalid input to be rejected")
+
+          with urlopen(base + "/metrics", timeout=5) as response:
+              metrics = json.load(response)
+          assert metrics["requests_total"] == 42
+          assert metrics["requests_by_outcome"] == {
+              "success": 41, "client_error": 1, "server_error": 0, "other": 0
+          }
+          assert metrics["predictions_total"] == 41
+          expected_digits = [0] * 10
+          for digit in [result["predicted_digit"], *digits]:
+              expected_digits[digit] += 1
+          assert metrics["predicted_digits"] == expected_digits
+          assert metrics["request_latency"]["samples"] == 42
+          assert metrics["inference_latency"]["samples"] == 41
+          assert 0 <= metrics["mean_confidence"] <= 1
+          print(json.dumps(metrics, indent=2))
+          with open("inference-metrics.json", "w") as output:
+              json.dump(metrics, output, indent=2)
           for path in ("/", "/assets/app.js", "/assets/style.css"):
               with urlopen(base + path, timeout=5) as response:
                   assert response.status == 200
           PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inference-metrics
+          path: inference-metrics.json
+          if-no-files-found: error
       - if: always()
         run: docker logs ml-demo || true
       - if: always()

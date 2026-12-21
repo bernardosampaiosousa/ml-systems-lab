@@ -10,6 +10,7 @@ The dataset is the [8x8 handwritten digits dataset](https://scikit-learn.org/sta
 - **Inference:** loads only model weights and preprocessing statistics; accepts a dataset sample or a JSON array of 64 pixel values.
 - **Evaluation:** accuracy, macro F1 and a confusion matrix on a held-out test set.
 - **Benchmarking:** warmup runs, median and p95 batch latency, throughput and process memory (RSS).
+- **Service monitoring:** request outcomes, recent HTTP processing and inference latency, aggregate predicted classes and mean model probability.
 - **Numerical checks:** a stable cross-entropy implementation, extreme-logit stress test and finite-difference gradient comparison.
 - **Tests:** split isolation, preprocessing checks, checkpoint round-trip, reproducibility, input validation, benchmark output and numerical stability.
 
@@ -95,6 +96,25 @@ docker run --rm -p 127.0.0.1:8000:8000 ml-systems-lab
 
 The image trains a fresh checkpoint during build using seed 42; measured metrics can vary with dependency versions. This is a local demonstration, without authentication or production request limits. For tests install `.[dev,serve]`.
 
+### Inference monitoring
+
+`GET /metrics` exposes process-local JSON measurements while the HTTP service is running:
+
+```bash
+curl http://localhost:8000/metrics
+```
+
+- Lifetime request counts by outcome (2xx, 4xx, 5xx and other), including rejected inputs and inference errors.
+- p50, p95 and p99 processing latency for the last 1,024 completed `POST /predict` requests, including validation and errors but not client network latency.
+- Separate inference latency for the last 1,024 successful predictions, covering input conversion, scaling, the forward pass and prediction formatting.
+- Lifetime counts by predicted digit, mean top-class probability and the loaded checkpoint's SHA-256 (null for legacy metadata).
+
+Latency percentiles use nearest rank; empty samples return null. Counters and the two bounded latency windows are updated under one lock and reset when the service restarts. The endpoint does not count health checks, static assets or its own requests. No raw pixels or individual prediction outputs are retained. The class distribution and mean probability are operational signals, not ground-truth accuracy or proof of drift; measuring accuracy in production requires labels.
+
+The Docker smoke test makes 41 valid requests (40 from four concurrent clients, plus the initial prediction) and one deliberately invalid request. It checks the exact aggregate counts and uploads the measured snapshot as the `inference-metrics` artifact. These timings characterize a small local CPU workload, not an SLA.
+
+Metrics are in memory, per worker, with no external storage, alerts or multi-worker aggregation. The endpoint is unauthenticated like the rest of the local demo; restrict access and use a proper metrics collector before exposing the service publicly.
+
 ## Reproducibility and data leakage
 
 The split is stratified and fixed by `--seed`. The `StandardScaler` is **fitted on the training split only**. Validation and test samples use those exact statistics; otherwise the preprocessing step would leak information about the held-out data.
@@ -146,6 +166,7 @@ src/ml_systems_lab/
   artifacts.py     save/load weights and metadata
   inference.py     per-sample predictions
   benchmark.py     CPU latency, throughput and memory
+  monitoring.py    bounded online inference measurements
   numerics.py      log-sum-exp stability and gradient verification
   cli.py           train/evaluate/infer/benchmark/numerics commands
 tests/             correctness and reproducibility checks

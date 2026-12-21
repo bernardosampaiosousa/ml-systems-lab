@@ -58,3 +58,45 @@ def test_invalid_inputs(checkpoint, body):
 def test_missing_checkpoint_fails_startup(tmp_path):
     with pytest.raises(FileNotFoundError), TestClient(create_app(tmp_path)):
         pass
+
+
+def test_metrics_count_predictions_rejections_and_failures(checkpoint, monkeypatch):
+    with TestClient(create_app(checkpoint), raise_server_exceptions=False) as client:
+        empty = client.get("/metrics").json()
+        assert empty["requests_total"] == 0
+        assert len(empty["checkpoint_sha256"]) == 64
+        assert empty["inference_latency"]["p95_ms"] is None
+
+        result = client.post("/predict", json={"pixels": [0] * 64}).json()
+        assert client.post("/predict", json={"pixels": [0] * 63}).status_code == 422
+
+        def broken(*args):
+            raise RuntimeError("simulated inference error")
+
+        monkeypatch.setattr("ml_systems_lab.api.predict", broken)
+        assert client.post("/predict", json={"pixels": [0] * 64}).status_code == 500
+        assert client.get("/health").status_code == 200
+        stats = client.get("/metrics").json()
+
+        assert stats["requests_total"] == 3
+        assert stats["requests_by_outcome"] == {
+            "success": 1,
+            "client_error": 1,
+            "server_error": 1,
+            "other": 0,
+        }
+        assert stats["predictions_total"] == 1
+        assert stats["predicted_digits"][result["predicted_digit"]] == 1
+        assert stats["mean_confidence"] == pytest.approx(result["confidence"])
+        assert stats["request_latency"]["samples"] == 3
+        assert stats["inference_latency"]["samples"] == 1
+        assert stats["request_latency"]["p99_ms"] >= stats["inference_latency"]["p99_ms"] >= 0
+
+
+def test_metrics_reset_with_new_service_lifespan(checkpoint):
+    app = create_app(checkpoint)
+    with TestClient(app) as client:
+        assert client.post("/predict", json={"pixels": [0] * 64}).status_code == 200
+        assert client.get("/metrics").json()["requests_total"] == 1
+    with TestClient(app) as client:
+        assert client.get("/metrics").json()["requests_total"] == 0

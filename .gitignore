@@ -9,3 +9,5 @@ build/
 runs/
 *.pt
 .DS_Store
+
+inference-metrics.json
